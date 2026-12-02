@@ -6,7 +6,7 @@ on:
       LAN_IP:
         description: '默认后台管理 IP'
         required: false
-        default: '192.168.1.1'
+        default: '192.168.31.1'
         type: string
       LAN_NETMASK:
         description: '默认 LAN 子网掩码'

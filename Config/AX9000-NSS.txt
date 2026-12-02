@@ -113,26 +113,26 @@ CONFIG_PACKAGE_kmod-nfnetlink-queue=y
 CONFIG_PACKAGE_kmod-nft-queue=y
 
 # 常用服务与管理插件（对齐 YueRouter 现有功能）
-CONFIG_PACKAGE_luci-app-smartdns=y
-CONFIG_PACKAGE_smartdns=y
-CONFIG_PACKAGE_luci-app-ddns-go=y
+# CONFIG_PACKAGE_luci-app-smartdns=y
+# CONFIG_PACKAGE_smartdns=y
+# CONFIG_PACKAGE_luci-app-ddns-go=y
 # CONFIG_PACKAGE_luci-app-acme is not set
-CONFIG_PACKAGE_docker=y
-CONFIG_PACKAGE_dockerd=y
-CONFIG_PACKAGE_luci-app-dockerman=y
+# CONFIG_PACKAGE_docker=y
+# CONFIG_PACKAGE_dockerd=y
+# CONFIG_PACKAGE_luci-app-dockerman=y
 CONFIG_PACKAGE_luci-app-autoreboot=y
 CONFIG_PACKAGE_luci-app-cpufreq=y
 CONFIG_PACKAGE_luci-app-dawn=y
 CONFIG_PACKAGE_luci-app-firewall=y
 CONFIG_PACKAGE_luci-app-package-manager=y
 CONFIG_PACKAGE_luci-app-ramfree=y
-CONFIG_PACKAGE_luci-app-ttyd=y
+# CONFIG_PACKAGE_luci-app-ttyd=y
 CONFIG_PACKAGE_luci-app-udpxy=y
 CONFIG_PACKAGE_luci-app-upnp=y
-CONFIG_PACKAGE_luci-app-vsftpd=y
-CONFIG_PACKAGE_luci-app-wol=y
-CONFIG_PACKAGE_luci-proto-wireguard=y
-CONFIG_PACKAGE_kmod-wireguard=y
+# CONFIG_PACKAGE_luci-app-vsftpd=y
+# CONFIG_PACKAGE_luci-app-wol=y
+# CONFIG_PACKAGE_luci-proto-wireguard=y
+# CONFIG_PACKAGE_kmod-wireguard=y
 
 # 系统监控与统计（含温度、无线、NSS 网卡负载）
 CONFIG_PACKAGE_luci-app-statistics=y
@@ -157,7 +157,7 @@ CONFIG_PACKAGE_kmod-fs-ntfs3=y
 CONFIG_PACKAGE_kmod-mtd-rw=y
 CONFIG_PACKAGE_nand-utils=y
 CONFIG_PACKAGE_bash=y
-CONFIG_PACKAGE_zsh=y
+# CONFIG_PACKAGE_zsh=y
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-bundle=y
 CONFIG_PACKAGE_htop=y
@@ -166,5 +166,5 @@ CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_tcpdump=y
 CONFIG_PACKAGE_ip-full=y
 CONFIG_PACKAGE_jq=y
-CONFIG_PACKAGE_nano=y
+CONFIG_PACKAGE_vim=y
 CONFIG_PACKAGE_openssh-sftp-server=y

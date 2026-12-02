@@ -16,17 +16,17 @@ on:
       LAN_IP:
         description: '默认后台管理 IP'
         required: false
-        default: '10.31.0.1'
+        default: '192.168.1.1'
         type: string
       LAN_NETMASK:
         description: '默认 LAN 子网掩码'
         required: false
-        default: '255.255.0.0'
+        default: '255.255.255.0'
         type: string
       HOSTNAME:
         description: '默认路由器主机名'
         required: false
-        default: 'YueRouter'
+        default: 'ABC'
         type: string
 
 permissions:

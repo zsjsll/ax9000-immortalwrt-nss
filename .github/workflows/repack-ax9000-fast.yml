@@ -16,7 +16,7 @@ on:
       LAN_IP:
         description: '默认后台管理 IP'
         required: false
-        default: '192.168.1.1'
+        default: '192.168.31.1'
         type: string
       LAN_NETMASK:
         description: '默认 LAN 子网掩码'
@@ -39,9 +39,9 @@ jobs:
     timeout-minutes: 25
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      WRT_IP: ${{ inputs.LAN_IP || '10.31.0.1' }}
-      WRT_NETMASK: ${{ inputs.LAN_NETMASK || '255.255.0.0' }}
-      WRT_NAME: ${{ inputs.HOSTNAME || 'YueRouter' }}
+      WRT_IP: ${{ inputs.LAN_IP || '192.168.31.1' }}
+      WRT_NETMASK: ${{ inputs.LAN_NETMASK || '255.255.255.0' }}
+      WRT_NAME: ${{ inputs.HOSTNAME || 'ABC' }}
       TZ: Asia/Shanghai
 
     steps:

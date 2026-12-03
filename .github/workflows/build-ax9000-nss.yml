@@ -49,9 +49,9 @@ jobs:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       WRT_REPO: https://github.com/VIKINGYFY/immortalwrt.git
       WRT_BRANCH: main
-      WRT_IP: ${{ inputs.LAN_IP || '10.31.0.1' }}
-      WRT_NETMASK: ${{ inputs.LAN_NETMASK || '255.255.0.0' }}
-      WRT_NAME: ${{ inputs.HOSTNAME || 'YueRouter' }}
+      WRT_IP: ${{ inputs.LAN_IP || '192.168.31.1' }}
+      WRT_NETMASK: ${{ inputs.LAN_NETMASK || '255.255.255.0' }}
+      WRT_NAME: ${{ inputs.HOSTNAME || 'ABC' }}
       WRT_EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES || '' }}
       WRT_TEST: ${{ inputs.TEST_CONFIG_ONLY || false }}
       TZ: Asia/Shanghai

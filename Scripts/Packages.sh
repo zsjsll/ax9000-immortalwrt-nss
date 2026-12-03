@@ -9,7 +9,12 @@ UPDATE_PACKAGE() {
 	local PKG_REPO=$2
 	local PKG_BRANCH=$3
 	local PKG_SPECIAL=${4:-}
-	local PKG_LIST=("$PKG_NAME" ${5:-})
+	local PKG_LIST=("$PKG_NAME")
+	if [ -n "${5:-}" ]; then
+		local EXTRA_LIST=()
+		read -r -a EXTRA_LIST <<< "${5:-}"
+		PKG_LIST+=("${EXTRA_LIST[@]}")
+	fi
 	local REPO_NAME=${PKG_REPO#*/}
 	local REPO_PATH="./package/$REPO_NAME"
 

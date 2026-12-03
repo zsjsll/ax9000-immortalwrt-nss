@@ -88,8 +88,9 @@ CONFIG_PACKAGE_luci-ssl-openssl=y
 CONFIG_PACKAGE_luci-compat=y
 CONFIG_PACKAGE_luci-lua-runtime=y
 CONFIG_LUCI_LANG_zh_Hans=y
-# CONFIG_PACKAGE_luci-theme-argon=y
-# CONFIG_PACKAGE_luci-app-argon-config=y
+CONFIG_PACKAGE_luci-theme-bootstrap=y
+# CONFIG_PACKAGE_luci-theme-argon is not set
+# CONFIG_PACKAGE_luci-app-argon-config is not set
 
 # 5. 你当前路由器正在使用的插件全集（开箱即用，内置 Mihomo Meta 内核）
 # OpenClash 依赖 dnsmasq-full + nftset + tun + tproxy

@@ -55,6 +55,14 @@ jobs:
       WRT_EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES || '' }}
       WRT_TEST: ${{ inputs.TEST_CONFIG_ONLY || false }}
       TZ: Asia/Shanghai
+      # 以下变量在运行时由 $GITHUB_ENV 动态写入；这里预声明一遍，
+      # 仅用于消除编辑器的 schema 警告（"Context access might be invalid"），运行值仍以 $GITHUB_ENV 为准
+      WRT_DATE: ''
+      WRT_HASH: ''
+      WRT_KVER: ''
+      WRT_LUCI_LIST: ''
+      WRT_CACHE_PREFIX: ''
+      WRT_CACHE_KEY: ''
 
     steps:
       - name: Checkout Repository
@@ -122,9 +130,9 @@ jobs:
         if: ${{ !inputs.TEST_CONFIG_ONLY }}
         uses: actions/cache/restore@v4
         with:
-          key: ${{ env.WRT_CACHE_KEY }}
+          key: ${{ env.WRT_CACHE_KEY || format('ax9000-full-nss-main-{0}', github.run_id) }}
           restore-keys: |
-            ${{ env.WRT_CACHE_PREFIX }}-
+            ${{ env.WRT_CACHE_PREFIX || 'ax9000-full-nss-main' }}-
           path: |
             ./wrt/.ccache
             ./wrt/staging_dir/host*
@@ -186,7 +194,7 @@ jobs:
         if: ${{ always() && !inputs.TEST_CONFIG_ONLY && steps.compile.outcome != 'skipped' }}
         uses: actions/cache/save@v4
         with:
-          key: ${{ env.WRT_CACHE_KEY }}
+          key: ${{ env.WRT_CACHE_KEY || format('ax9000-full-nss-main-{0}', github.run_id) }}
           path: |
             ./wrt/.ccache
             ./wrt/staging_dir/host*

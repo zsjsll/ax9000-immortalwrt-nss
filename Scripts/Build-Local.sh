@@ -520,13 +520,23 @@ esac
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 COPIED=0
+LINKED=0
 while IFS= read -r f; do
-	cp -f "$f" "$DIST_DIR/" && COPIED=$((COPIED + 1))
+	# 优先硬链接：不占额外空间，且 wrt/bin 中仍保留产物（增量重编不会重新打包镜像）
+	if ln -f "$f" "$DIST_DIR/" 2>/dev/null; then
+		LINKED=$((LINKED + 1))
+	else
+		warn "硬链接失败（可能跨文件系统），改用复制：$f"
+		cp -f "$f" "$DIST_DIR/" && COPIED=$((COPIED + 1))
+	fi
 done < <(find "$OUT_DIR" -maxdepth 1 -type f \
 	\( -name '*ax9000*' -o -name '*imagebuilder*' -o -name 'sha256sums' -o -name '*.manifest' \) 2>/dev/null)
 
-if [ "$COPIED" -gt 0 ]; then
-	log "已将 $COPIED 个产物复制到：$DIST_DIR"
+if [ $((LINKED + COPIED)) -gt 0 ]; then
+	log "已将 $LINKED 个产物硬链接到：$DIST_DIR（wrt/bin 中仍保留）"
+	if [ "$COPIED" -gt 0 ]; then
+		warn "其中 $COPIED 个因跨文件系统改为复制"
+	fi
 	ls -lh "$DIST_DIR" | tail -n +2
 else
 	warn "未在 $OUT_DIR 找到固件产物，请检查上方编译日志"

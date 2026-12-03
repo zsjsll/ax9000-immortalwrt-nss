@@ -563,7 +563,7 @@ if [ $((LINKED + COPIED)) -gt 0 ]; then
 	if [ "$COPIED" -gt 0 ]; then
 		warn "其中 $COPIED 个因跨文件系统改为复制"
 	fi
-	ls -lh "$DIST_DIR" | tail -n +2
+	find "$DIST_DIR" -mindepth 1 -maxdepth 1 -type f -printf '%f\t%k KB\n' | sort
 else
 	warn "未在 $OUT_DIR 找到固件产物，请检查上方编译日志"
 fi

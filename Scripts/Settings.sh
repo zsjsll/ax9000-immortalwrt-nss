@@ -49,7 +49,8 @@ install -m 0755 /tmp/clash ./files/etc/openclash/core/clash_meta
 rm -f /tmp/clash_meta.tar.gz /tmp/clash
 
 echo "Pre-downloading SmartDNS Web UI plugin (smartdns_ui.so + wwwroot)..."
-# 获取顺序：1) 原来的匿名 API\n#            2) 有 GITHUB_TOKEN 时用认证 API（5000 次/小时）
+# 获取顺序：1) 原来的匿名 API
+#            2) 有 GITHUB_TOKEN 时用认证 API（5000 次/小时）
 #            3) 不访问 API：releases/latest 重定向 + 网页资产列表
 # 三种方式全部失败则直接中止构建（缺 smartdns_ui.so 会让 Verify.sh 审计失败）
 resolve_smartdns_asset_url() {
@@ -114,7 +115,9 @@ cat "$GITHUB_WORKSPACE/Config/AX9000-NSS.txt" >> ./.config
 
 # 7. 追加 GitHub Actions 页面临时传入的附加包配置（如有）
 if [ -n "${WRT_EXTRA_PACKAGES:-}" ]; then
-	echo "" >> ./.config
-	echo "# Extra packages from workflow_dispatch" >> ./.config
-	printf '%b\n' "$WRT_EXTRA_PACKAGES" >> ./.config
+	{
+		echo ""
+		echo "# Extra packages from workflow_dispatch"
+		printf '%b\n' "$WRT_EXTRA_PACKAGES"
+	} >> ./.config
 fi

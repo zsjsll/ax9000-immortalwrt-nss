@@ -16,7 +16,7 @@
 | **硬件加密引擎** | `nss-eip-firmware` + `kmod-qca-nss-crypto` | 激活高通 EIP-197 硬件加密卸载引擎 |
 | **组播与隧道协议** | `kmod-qca-mcs` / `gre` / `vxlanmgr` / `l2tpv2` / `map-t` / `tun6rd` | IPTV 组播侦听加速及各类 IPv4/IPv6 隧道硬件卸载 |
 | **AX9000 专属硬件** | `kmod-hwmon-emc2305` + `qcn9074-ddwrt` + `ipq-wifi-xiaomi_ax9000` | 原生驱动 AX9000 顶部散热风扇 PWM 温控，完整驱动四张无线网卡 |
-| **内置常用插件** | `OpenClash` (已内置 arm64 Mihomo 内核)、`SmartDNS`、`ddns-go`、`acme`、`Argon`、`SQM`、`UPnP`、`udpxy`、`WOL`、`Dawn` 等 | 对齐现有路由器插件习惯，刷完开箱即用 |
+| **内置常用插件** | `OpenClash` (已内置 arm64 Mihomo 内核)、`SmartDNS`、`ddns-go`、`acme`、`Bootstrap` 主题、`SQM`、`UPnP`、`udpxy`、`WOL`、`Dawn` 等 | 对齐现有路由器插件习惯，刷完开箱即用 |
 
 ---
 
@@ -41,7 +41,7 @@
 
 1. **首次从旧版 `23.05` 跨架构刷入（最推荐）**：
    - 下载：`*-qualcommax-ipq807x-xiaomi_ax9000-stock-squashfs-factory.ubi`
-   - 刷法：路由器断电 ➔ 按住 `Reset` 键不放插电，等待指示灯闪烁松开 ➔ 电脑网线接 LAN 口，设静态 IP `192.168.1.2` 访问 `http://192.168.1.1` 进入不死 U-Boot Web 页面 ➔ 上传该 `.ubi` 文件刷入 ➔ 重启后直接访问 `http://10.31.0.1`。
+   - 刷法：路由器断电 ➔ 按住 `Reset` 键不放插电，等待指示灯闪烁松开 ➔ 电脑网线接 LAN 口，设静态 IP `192.168.1.2` 访问 `http://192.168.1.1` 进入不死 U-Boot Web 页面 ➔ 上传该 `.ubi` 文件刷入 ➔ 重启后直接访问 `http://192.168.31.1`。
 2. **日后同分支日常更新**：
    - 下载：`*-qualcommax-ipq807x-xiaomi_ax9000-stock-squashfs-sysupgrade.bin`
    - 刷法：直接在 LuCI「系统 → 备份与升级」上传升级（可勾选保留配置）。
@@ -52,7 +52,7 @@
 
 ## 4. 刷完后如何验证满血 NSS 已生效 & 调优技巧
 
-SSH 登录 `root@10.31.0.1` 后可执行：
+SSH 登录 `root@192.168.31.1` 后可执行：
 
 ```bash
 # 1. 查看双核 NSS 固件加载与频率
@@ -74,3 +74,112 @@ nss_stats
 
 - 编辑 [`Config/AX9000-NSS.txt`](./Config/AX9000-NSS.txt)：新增 `CONFIG_PACKAGE_luci-app-xxx=y` 或注释掉不需要的包，提交 `git push` 后在 Actions 点击运行即可。
 - 如需引入新的 GitHub 第三方仓库插件，在 [`Scripts/Packages.sh`](./Scripts/Packages.sh) 中添加一行 `UPDATE_PACKAGE` 即可。
+
+---
+
+## 6. 本地编译（不用 GitHub Actions）
+
+仓库内置 [`Scripts/Build-Local.sh`](./Scripts/Build-Local.sh)，在本地复现与工作流 A 完全一致的编译链路，并会**根据 `Config/AX9000-NSS.txt` 的实际开关**决定是否预下载 mihomo 内核与 SmartDNS UI。
+
+### 6.1 环境准备
+
+```bash
+sudo apt-get update && sudo apt-get install -y \
+  bc bison build-essential bzip2 ca-certificates ccache clang cmake cpio curl \
+  device-tree-compiler dos2unix file flex g++-multilib gawk gcc-multilib \
+  gettext git gperf jq libbpf-dev libclang-dev libdw-dev libelf-dev libfuse-dev \
+  libncurses-dev libssl-dev libtool-bin libzstd-dev lld llvm ninja-build patch \
+  perl pkgconf python3 python3-cryptography python3-dev python3-packaging \
+  python3-pyelftools python3-setuptools qemu-utils rsync swig texinfo unzip \
+  wget xsltproc xz-utils zlib1g-dev zstd
+```
+
+- **磁盘**：建议 ≥ 40GB 可用空间（源码 + `build_dir` + `dl` + `bin`）
+- **内存**：建议 ≥ 8GB；开启 BTF（`pahole`）后构建内存占用会明显上升
+- **源码位置**：脚本默认使用仓库下的 `wrt/` 目录，**无需你手动 clone**：
+  - 目录不存在：自动 `git clone --depth=1 --single-branch` 拉取 `WRT_REPO` 的 `WRT_BRANCH`
+  - 目录已存在且含 `Makefile`：**默认会强制同步到远端最新**（`git fetch` + `git reset --hard`），并执行 `git clean -ffd` 清掉未跟踪的第三方包等残留（想跳过用 `--skip-clean-source`）
+  - 想跳过同步、直接复用已有源码：加 `--skip-update-source`
+  - 目录存在但不是有效源码（缺 `Makefile`）：会提示你先 `mv wrt wrt.bak` 再重试
+
+```bash
+# 仅作参考，脚本会自动完成，无需手工执行
+git clone --depth=1 --single-branch --branch main \
+  https://github.com/VIKINGYFY/immortalwrt.git wrt
+```
+
+### 6.2 常用命令
+
+| 命令 | 说明 |
+| :--- | :--- |
+| `./Scripts/Build-Local.sh --defconfig-only` | 只生成并审计 `.config`，几分钟内完成，适合改完配置先预检 |
+| `./Scripts/Build-Local.sh` | 完整编译（首次约 1.5~3 小时，视 CPU 与缓存而定） |
+| `./Scripts/Build-Local.sh --skip-feeds` | 跳过 `feeds update/install`（feeds 已就绪时增量重编） |
+| `./Scripts/Build-Local.sh --skip-packages` | 跳过第三方包克隆与目标补丁 |
+| `./Scripts/Build-Local.sh --clean` | 编译前执行 `make clean` |
+| `./Scripts/Build-Local.sh --keep-config` | 保留已有 `.config`，仅追加 `Config/AX9000-NSS.txt` |
+| `./Scripts/Build-Local.sh --skip-update-source` | 复用已有 `wrt/`，仅在缺失时拉取（默认行为是强制同步远端最新） |
+| `./Scripts/Build-Local.sh --skip-clean-source` | 跳过源码树重置（默认每次构建都会 `git reset --hard` + `clean -fd`） |
+| `./Scripts/Build-Local.sh --force` | 彻底重置：删除 `.cache` 与整个 `wrt/`，重新拉取源码后全量编译（耗时最久） |
+| `./Scripts/Build-Local.sh --help` | 查看全部参数 |
+
+### 6.3 环境变量
+
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `JOBS` | `nproc` | 并行编译数；8GB 内存建议 4~6 |
+| `WRT_IP` | `192.168.31.1` | 默认后台管理 IP |
+| `WRT_NETMASK` | `255.255.255.0` | 默认 LAN 子网掩码 |
+| `WRT_NAME` | `ABC` | 默认主机名 |
+| `WRT_REPO` | `https://github.com/VIKINGYFY/immortalwrt.git` | 源码仓库地址（`wrt/` 不存在时自动 clone） |
+| `WRT_BRANCH` | `main` | 源码分支 |
+| `DIST_DIR` | `<仓库根>/dist` | 编译产物收集目录 |
+
+示例：
+
+```bash
+JOBS=6 WRT_IP=192.168.31.1 WRT_NAME=ABC ./Scripts/Build-Local.sh
+```
+
+### 6.4 脚本做了什么（与 CI 对照）
+
+| CI 步骤 | 本地脚本对应动作 |
+| :--- | :--- |
+| Install Build Dependencies | 依赖自检 + 打印 apt 安装命令 |
+| Update & Install Feeds | `./scripts/feeds update -a && ./scripts/feeds install -a` |
+| Patches & Third-Party Packages | 幂等检测后执行 `Packages.sh` + `prepare-i2c-tools.sh` |
+| Generate & Audit Configuration | 内联 `Settings.sh` 的定制（IP/主机名/无线国家码/状态页标识）+ `prepare-build-host.sh` + `make defconfig` + `Verify.sh` |
+| Prepare Prebuilt Rust Toolchain | `prepare-rust.sh`（失败自动回退源码编译） |
+| Download / Compile | `make download` → `make -j`（失败自动降级 `-j1 V=s`） |
+
+> 说明：本地脚本**不会修改** `Settings.sh` / `Packages.sh` / `Verify.sh`，只是复用或内联它们的等价逻辑。
+
+### 6.5 条件下载规则
+
+| 组件 | 下载条件 | 落地路径 |
+| :--- | :--- | :--- |
+| mihomo（Meta 内核） | `CONFIG_PACKAGE_luci-app-openclash=y` 且 `CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE` **未**开启 | `wrt/files/etc/openclash/core/clash_meta` |
+| SmartDNS UI | `CONFIG_PACKAGE_luci-app-smartdns=y` 或 `CONFIG_PACKAGE_smartdns=y` | `wrt/files/usr/lib/smartdns/smartdns_ui.so` + `wrt/files/usr/share/smartdns/wwwroot` |
+
+两个组件都已存在时会自动跳过下载；下载失败只告警，不中断编译。
+
+SmartDNS 的地址解析优先使用 `GITHUB_TOKEN`（配额 5000 次/小时）；未设置时会改为解析 `releases/latest` 重定向并读取网页资产列表，**完全不访问 `api.github.com`**，因此不会触发匿名 API 每小时 60 次的限流。
+
+### 6.6 产物与日志
+
+- 编译成功后会自动收集到仓库根目录的 `dist/`（**每次构建都会先清空旧产物再写入**）：
+  - 固件镜像（认准 `-stock` 后缀）
+  - ImageBuilder 包（`*imagebuilder*`）
+  - `sha256sums` 与 `*.manifest`
+- 原始输出目录：`wrt/bin/targets/qualcommax/ipq807x/`
+- 可用环境变量 `DIST_DIR` 自定义收集目录（默认 `<仓库根>/dist`）
+- 完整构建日志：`build-logs/local-build-<时间戳>.log`
+
+### 6.7 常见问题
+
+- **`recursive dependency detected`（qt5 / fwknopd）**：上游 feeds 的既有告警，`make defconfig` 仍会正常写出 `.config`，可忽略。
+- **SmartDNS 下载失败（GitHub API 限流）**：脚本已不再依赖匿名 API；若仍失败，可 `export GITHUB_TOKEN=<你的token>` 提升配额，或手动把 `aarch64-linux-all` 包内的 `smartdns_ui.so` 与 `wwwroot/` 分别放到 `wrt/files/usr/lib/smartdns/` 与 `wrt/files/usr/share/smartdns/`。
+- **`Verify.sh` 报缺少 SmartDNS 预置文件**：SmartDNS 未启用时属预期；脚本会自动创建临时占位通过审计，并在退出时删除，不会进入固件。
+- **内存不足 / 编译被 OOM 杀掉**：降低 `JOBS`（如 `JOBS=4`），BTF 的 `pahole` 阶段峰值内存较高。
+- **只改了插件配置想快速出固件**：优先用工作流 B（ImageBuilder，2~3 分钟），无需本地全量编译。
+- **从 `Files/` 删除的文件仍出现在固件里**：已修复——每次构建会删除并重建 `wrt/files/`（该目录被 `.gitignore` 忽略，纯本地产物），然后只由 `Files/` 填充，不会再残留上一轮的覆盖文件。

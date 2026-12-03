@@ -1,6 +1,8 @@
 .DS_Store
 wrt/
 upload/
+dist/
+.cache/
 build-reports/
 backups/
 *.bin
@@ -8,3 +10,6 @@ backups/
 *.ubi
 *.itb
 *.tar.zst
+build-logs
+
+.wrt-clone.*

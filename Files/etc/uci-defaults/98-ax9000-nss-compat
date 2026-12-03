@@ -20,7 +20,8 @@ if [ "$(uci -q get firewall.@defaults[0].flow_offloading)" = "1" ] || [ "$(uci -
 	uci commit firewall
 fi
 
-# 3. Preserve SSL certs, SmartDNS rules/db/UI, custom LEDs, and 160MHz BDF across sysupgrades
+# 3. Preserve SSL certs, SmartDNS rules/db/UI, and 160MHz BDF across sysupgrades
+#    (LED 配置已全部走 UCI，由 /etc/config/system 随配置保留，无需额外路径)
 for p in \
 	/etc/cert/ \
 	/etc/smartdns/conf.d/ \
@@ -28,8 +29,6 @@ for p in \
 	/etc/smartdns/smartdns.db \
 	/usr/lib/smartdns/ \
 	/usr/share/smartdns/ \
-	/usr/sbin/ax9000-leds \
-	/etc/init.d/ax9000-leds \
 	/lib/firmware/ath11k/QCN9074/hw1.0/board-2.bin
 do
 	grep -qx "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf

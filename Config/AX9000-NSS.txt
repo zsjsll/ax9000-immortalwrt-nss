@@ -17,6 +17,21 @@ CONFIG_FEED_video=n
 CONFIG_IB=y
 CONFIG_IB_STANDALONE=y
 
+# 1.1 内核 BTF（eBPF / BPF CO-RE 应用必需：honk / dae 等，缺了整个 eBPF 生态都跑不起来）
+# 三项必须成组出现：DEBUG_INFO=y + DEBUG_INFO_BTF=y + REDUCED is not set
+# qualcommax 不在 BTF 默认开启的目标列表里，且 DEBUG_INFO_REDUCED 默认 y，必须显式关闭
+CONFIG_KERNEL_DEBUG_INFO=y
+CONFIG_KERNEL_DEBUG_INFO_BTF=y
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+CONFIG_KERNEL_DEBUG_INFO_BTF_MODULES=y
+CONFIG_KERNEL_MODULE_ALLOW_BTF_MISMATCH=y
+CONFIG_KERNEL_BPF_EVENTS=y
+
+# 1.2 BPF / tc 运行依赖（honk 走 tc clsact + eBPF，不是 nft 透明代理）
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-veth=y
+
 # 2. 高通双核 NSS 12.5/13.1 满血硬件加速全家桶
 # 2.1 双核 NSS 固件与底层数据面 / 交换机驱动（源码已硬编码锁定 QSDK NSS 12.5/13.1 双核 Retail 固件）
 CONFIG_PACKAGE_nss-firmware=y
@@ -112,6 +127,8 @@ CONFIG_PACKAGE_kmod-dummy=y
 # NFQUEUE 用户态数据包队列（透明代理 / 流量审计 / Suricata 等依赖）
 CONFIG_PACKAGE_kmod-nfnetlink-queue=y
 CONFIG_PACKAGE_kmod-nft-queue=y
+# TCP 拥塞控制算法
+CONFIG_PACKAGE_kmod-tcp-bbr=y
 
 # 常用服务与管理插件（对齐 YueRouter 现有功能）
 # CONFIG_PACKAGE_luci-app-smartdns=y
@@ -127,13 +144,14 @@ CONFIG_PACKAGE_luci-app-dawn=y
 CONFIG_PACKAGE_luci-app-firewall=y
 CONFIG_PACKAGE_luci-app-package-manager=y
 CONFIG_PACKAGE_luci-app-ramfree=y
+CONFIG_PACKAGE_luci-app-upnp=y
 # CONFIG_PACKAGE_luci-app-ttyd=y
 # CONFIG_PACKAGE_luci-app-udpxy=y
-CONFIG_PACKAGE_luci-app-upnp=y
 # CONFIG_PACKAGE_luci-app-vsftpd=y
 # CONFIG_PACKAGE_luci-app-wol=y
 # CONFIG_PACKAGE_luci-proto-wireguard=y
 # CONFIG_PACKAGE_kmod-wireguard=y
+# CONFIG_PACKAGE_luci-app-samba4=y
 
 # 系统监控与统计（含温度、无线、NSS 网卡负载）
 CONFIG_PACKAGE_luci-app-statistics=y
@@ -163,9 +181,12 @@ CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-bundle=y
 CONFIG_PACKAGE_htop=y
 CONFIG_PACKAGE_btop=y
+CONFIG_PACKAGE_iftop=y
 CONFIG_PACKAGE_iperf3=y
 CONFIG_PACKAGE_tcpdump=y
 CONFIG_PACKAGE_ip-full=y
 CONFIG_PACKAGE_jq=y
 CONFIG_PACKAGE_vim=y
+CONFIG_PACKAGE_tcping=y
+CONFIG_PACKAGE_bind-dig=y
 CONFIG_PACKAGE_openssh-sftp-server=y

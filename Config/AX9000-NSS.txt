@@ -104,8 +104,12 @@ CONFIG_PACKAGE_luci-compat=y
 CONFIG_PACKAGE_luci-lua-runtime=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_luci-theme-bootstrap=y
+# Argon 三件套必须全部显式关闭：luci -> luci-light 对主题是硬依赖，若不关会被强制选中
+# （Settings.sh 已不再把 luci-theme-bootstrap 替换成 luci-theme-argon；当前 argon 仓库无 i18n 子包，
+#   此行保留作防御，防止日后换用带翻译包的 argon 仓库时被 LUCI_LANG_zh_Hans 默认值拉回）
 # CONFIG_PACKAGE_luci-theme-argon is not set
 # CONFIG_PACKAGE_luci-app-argon-config is not set
+# CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn is not set
 
 # 5. 你当前路由器正在使用的插件全集（开箱即用，内置 Mihomo Meta 内核）
 # OpenClash 依赖 dnsmasq-full + nftset + tun + tproxy

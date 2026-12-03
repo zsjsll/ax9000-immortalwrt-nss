@@ -7,8 +7,10 @@ cd "$GITHUB_WORKSPACE/wrt"
 # 1. 移除官方在线升级插件（自定义满血 NSS 内核不可混刷官方原版源）
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "/attendedsysupgrade/d" {} +
 
-# 2. 设置默认主题为 Argon
-find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "s/luci-theme-bootstrap/luci-theme-argon/g" {} +
+# 2. 保持 LuCI 官方默认主题 Bootstrap（不再强制替换为 Argon）
+#    原因：luci -> luci-light 是硬依赖，若这里把 luci-theme-bootstrap 换成 luci-theme-argon，
+#    seed 中 "# CONFIG_PACKAGE_luci-theme-argon is not set" 必然被依赖覆盖而失效。
+#    如需 Argon，请在 Config/AX9000-NSS.txt 中显式写 CONFIG_PACKAGE_luci-theme-argon=y。
 
 # 3. 修改默认 LAN IP、子网掩码与主机名（默认对齐你现有的 YueRouter: 10.31.0.1 / 255.255.0.0）
 CFG_FILE="./package/base-files/files/bin/config_generate"

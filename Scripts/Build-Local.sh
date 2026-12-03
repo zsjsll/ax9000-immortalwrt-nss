@@ -28,6 +28,32 @@ CONFIG_SEED="$ROOT_DIR/Config/AX9000-NSS.txt"
 LOG_DIR="$ROOT_DIR/build-logs"
 LOG_FILE="$LOG_DIR/local-build-$(date +%Y%m%d-%H%M%S).log"
 
+# 读取 <仓库根>/.env（可选；已存在的环境变量优先，.env 不会覆盖它们）
+ENV_FILE="${ENV_FILE:-$ROOT_DIR/.env}"
+if [ -f "$ENV_FILE" ]; then
+	printf '\033[1;32m[%s]\033[0m 加载环境变量文件：%s\n' "$(date +%H:%M:%S)" "$ENV_FILE"
+	while IFS= read -r line || [ -n "$line" ]; do
+		line="${line%$'\r'}"
+		case "$line" in
+			''|'#'*) continue ;;
+		esac
+		line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/^export[[:space:]]\+//')"
+		key="${line%%=*}"
+		if [ "$key" = "$line" ]; then
+			continue
+		fi
+		key="$(printf '%s' "$key" | tr -d '[:space:]')"
+		[ -n "$key" ] || continue
+		if [ -n "${!key:-}" ]; then
+			continue
+		fi
+		val="${line#*=}"
+		val="${val#\"}"; val="${val%\"}"
+		val="${val#\'}"; val="${val%\'}"
+		export "$key=$val"
+	done < "$ENV_FILE"
+fi
+
 JOBS="${JOBS:-$(nproc)}"
 WRT_IP="${WRT_IP:-192.168.31.1}"
 WRT_NETMASK="${WRT_NETMASK:-255.255.255.0}"

@@ -134,11 +134,23 @@ git clone --depth=1 --single-branch --branch main \
 | `WRT_REPO` | `https://github.com/VIKINGYFY/immortalwrt.git` | 源码仓库地址（`wrt/` 不存在时自动 clone） |
 | `WRT_BRANCH` | `main` | 源码分支 |
 | `DIST_DIR` | `<仓库根>/dist` | 编译产物收集目录 |
+| `ENV_FILE` | `<仓库根>/.env` | 变量文件路径（存在时自动加载） |
 
 示例：
 
 ```bash
 JOBS=6 WRT_IP=192.168.31.1 WRT_NAME=ABC ./Scripts/Build-Local.sh
+```
+
+也可以把常用配置写进仓库根的 `.env`（已被 `.gitignore` 忽略），以后直接运行脚本即可；**已存在的环境变量优先**，`.env` 不会覆盖它们：
+
+```bash
+# <仓库根>/.env
+JOBS=6
+WRT_IP=192.168.31.1
+WRT_NETMASK=255.255.255.0
+WRT_NAME=ABC
+DIST_DIR=/mnt/d/firmware
 ```
 
 ### 6.4 脚本做了什么（与 CI 对照）

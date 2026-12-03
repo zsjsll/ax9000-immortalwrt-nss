@@ -163,7 +163,7 @@ JOBS=6 WRT_IP=192.168.31.1 WRT_NAME=ABC ./Scripts/Build-Local.sh
 
 两个组件都已存在时会自动跳过下载；下载失败只告警，不中断编译。
 
-SmartDNS 的地址解析优先使用 `GITHUB_TOKEN`（配额 5000 次/小时）；未设置时会改为解析 `releases/latest` 重定向并读取网页资产列表，**完全不访问 `api.github.com`**，因此不会触发匿名 API 每小时 60 次的限流。
+SmartDNS 的地址解析顺序：① 原来的匿名 API；② 若设置了 `GITHUB_TOKEN` 则改用认证 API（配额 5000 次/小时）；③ 前两者都被限流时，降级为解析 `releases/latest` 重定向 + 网页资产列表（不访问 `api.github.com`）。三种方式全部失败会**直接中止构建**，避免产出一个缺少 SmartDNS UI 的固件。云端 `Settings.sh` 与本地脚本使用同一套降级顺序。
 
 ### 6.6 产物与日志
 

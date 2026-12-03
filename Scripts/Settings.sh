@@ -49,11 +49,62 @@ install -m 0755 /tmp/clash ./files/etc/openclash/core/clash_meta
 rm -f /tmp/clash_meta.tar.gz /tmp/clash
 
 echo "Pre-downloading SmartDNS Web UI plugin (smartdns_ui.so + wwwroot)..."
-SDNS_URL=$(curl -sL "https://api.github.com/repos/pymumu/smartdns/releases/latest" | \
-	jq -r '.assets[] | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' | head -n 1)
-curl -fSL --connect-timeout 30 --retry 3 "$SDNS_URL" -o /tmp/sdns-all.tar.gz
+# 获取顺序：1) 原来的匿名 API\n#            2) 有 GITHUB_TOKEN 时用认证 API（5000 次/小时）
+#            3) 不访问 API：releases/latest 重定向 + 网页资产列表
+# 三种方式全部失败则直接中止构建（缺 smartdns_ui.so 会让 Verify.sh 审计失败）
+resolve_smartdns_asset_url() {
+	local url
+	url=$(curl -fsSL --connect-timeout 15 \
+		"https://api.github.com/repos/pymumu/smartdns/releases/latest" 2>/dev/null \
+		| jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
+		| head -n 1)
+	if [ -n "$url" ] && [ "$url" != "null" ]; then
+		printf '%s\n' "$url"
+		return 0
+	fi
+
+	if [ -n "${GITHUB_TOKEN:-}" ]; then
+		url=$(curl -fsSL --connect-timeout 15 \
+			-H "Authorization: Bearer $GITHUB_TOKEN" \
+			-H "Accept: application/vnd.github+json" \
+			"https://api.github.com/repos/pymumu/smartdns/releases/latest" 2>/dev/null \
+			| jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
+			| head -n 1)
+		if [ -n "$url" ] && [ "$url" != "null" ]; then
+			printf '%s\n' "$url"
+			return 0
+		fi
+	fi
+
+	local tag asset
+	tag=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+		"https://github.com/pymumu/smartdns/releases/latest" 2>/dev/null \
+		| sed -n 's#.*/tag/##p')
+	[ -n "$tag" ] || return 1
+
+	asset=$(curl -fsSL "https://github.com/pymumu/smartdns/releases/expanded_assets/${tag}" 2>/dev/null \
+		| grep -oE "/pymumu/smartdns/releases/download/[^\"']*aarch64-linux-all\\.tar\\.gz" \
+		| head -n 1)
+	[ -n "$asset" ] || return 1
+
+	printf 'https://github.com%s\n' "$asset"
+}
+
+SDNS_URL=""
+SDNS_URL=$(resolve_smartdns_asset_url) || {
+	echo "ERROR: 无法获取 SmartDNS 发布包地址（匿名 API 被限流，认证 API 与网页解析也未拿到），构建中止" >&2
+	exit 1
+}
+echo "SmartDNS 下载地址：$SDNS_URL"
+curl -fSL --connect-timeout 30 --retry 3 "$SDNS_URL" -o /tmp/sdns-all.tar.gz || {
+	echo "ERROR: SmartDNS 安装包下载失败，构建中止" >&2
+	exit 1
+}
 mkdir -p /tmp/sdns-extract
-tar -xzf /tmp/sdns-all.tar.gz -C /tmp/sdns-extract
+tar -xzf /tmp/sdns-all.tar.gz -C /tmp/sdns-extract || {
+	echo "ERROR: SmartDNS 安装包解压失败，构建中止" >&2
+	exit 1
+}
 install -m 0755 /tmp/sdns-extract/smartdns/usr/local/lib/smartdns/smartdns_ui.so ./files/usr/lib/smartdns/smartdns_ui.so
 cp -rf /tmp/sdns-extract/smartdns/usr/share/smartdns/wwwroot ./files/usr/share/smartdns/wwwroot
 rm -rf /tmp/sdns-all.tar.gz /tmp/sdns-extract

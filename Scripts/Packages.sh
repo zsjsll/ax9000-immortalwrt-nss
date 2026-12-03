@@ -39,8 +39,15 @@ UPDATE_PACKAGE() {
 # 1. NSS 硬件流控脚本 (nss.qos / nss-zk.qos)
 UPDATE_PACKAGE "sqm-scripts-nss" "qosmio/sqm-scripts-nss" "main"
 
-# 2. Argon 主题 (适配 ImmortalWrt 25.12 / LuCI JS)
-UPDATE_PACKAGE "argon" "sbwml/luci-theme-argon" "openwrt-25.12"
+# 2. Argon 主题（该仓库无 master/main，只有按 OpenWrt 版本命名的分支）
+#    - openwrt-25.12        : 最新版主题，适配 25.12 之后的 LuCI JS 接口（快照 main 推荐）
+#    - openwrt-25.12-legacy : 旧版结构，若新版在快照上白屏/报错可切到这个
+#    临时切换：ARGON_BRANCH=openwrt-25.12-legacy ./Scripts/Packages.sh
+#    默认不启用：Config/AX9000-NSS.txt 已关闭 argon 主题三件套；
+#    如需使用，把 Config 中 luci-theme-argon / luci-app-argon-config /
+#    luci-i18n-argon-config-zh-cn 改为 =y
+# ARGON_BRANCH="${ARGON_BRANCH:-openwrt-25.12}"
+# UPDATE_PACKAGE "argon" "sbwml/luci-theme-argon" "$ARGON_BRANCH"
 
 # 3. OpenClash (提取 luci-app-openclash，编译时将通过 CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE 自动内置 arm64 Mihomo 内核)
 UPDATE_PACKAGE "luci-app-openclash" "vernesong/OpenClash" "dev" "pkg"
@@ -63,10 +70,10 @@ if [ -f "$GNUTLS_FILE" ] && ! grep -q -- '--without-tpm2' "$GNUTLS_FILE"; then
 fi
 
 # 6. 美化 Argon 默认配置
-ARGON_CFG="./package/luci-theme-argon/luci-app-argon-config/root/etc/config/argon"
-if [ -f "$ARGON_CFG" ]; then
-	sed -i "s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'600'/'normal'/g" "$ARGON_CFG"
-fi
+# ARGON_CFG="./package/luci-theme-argon/luci-app-argon-config/root/etc/config/argon"
+# if [ -f "$ARGON_CFG" ]; then
+# 	sed -i "s/primary '.*'/primary '#31a1a1'/g; s/'0.2'/'0.5'/g; s/'600'/'normal'/g" "$ARGON_CFG"
+# fi
 
 # 7. 若当前源码缺少 core libffi（2026-10 迁移过渡期保护），自动回填
 if [ ! -e ./package/libs/libffi ] && [ ! -e ./feeds/packages/libs/libffi ]; then

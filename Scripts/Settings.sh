@@ -7,12 +7,13 @@ cd "$GITHUB_WORKSPACE/wrt"
 # 1. 移除官方在线升级插件（自定义满血 NSS 内核不可混刷官方原版源）
 find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "/attendedsysupgrade/d" {} +
 
-# 2. 保持 LuCI 官方默认主题 Bootstrap（不再强制替换为 Argon）
-#    原因：luci -> luci-light 是硬依赖，若这里把 luci-theme-bootstrap 换成 luci-theme-argon，
-#    seed 中 "# CONFIG_PACKAGE_luci-theme-argon is not set" 必然被依赖覆盖而失效。
-#    如需 Argon，请在 Config/AX9000-NSS.txt 中显式写 CONFIG_PACKAGE_luci-theme-argon=y。
+# 2. 保持 LuCI 官方默认主题 Bootstrap（下面这条 Argon 替换已停用）
+#    如需改用 Argon，取消下一行注释，并在 Config/AX9000-NSS.txt 中打开
+#    luci-theme-argon / luci-app-argon-config / luci-i18n-argon-config-zh-cn
+# find ./feeds/luci/collections/ -type f -name "Makefile" -exec sed -i "s/luci-theme-bootstrap/luci-theme-argon/g" {} +
 
-# 3. 修改默认 LAN IP、子网掩码与主机名（默认对齐你现有的 YueRouter: 10.31.0.1 / 255.255.0.0）
+# 3. 修改默认 LAN IP、子网掩码与主机名（由工作流注入 WRT_IP / WRT_NETMASK / WRT_NAME，
+#    默认 192.168.31.1 / 255.255.255.0 / ABC；本地手动运行需先 export 这三个变量）
 CFG_FILE="./package/base-files/files/bin/config_generate"
 sed -i "s/192\.168\.[0-9]*\.[0-9]*/$WRT_IP/g" "$CFG_FILE"
 sed -i "s/255\.255\.255\.0/$WRT_NETMASK/g" "$CFG_FILE"
@@ -29,13 +30,16 @@ if [ -f "$WIFI_UC" ]; then
 	sed -i "s/country='.*'/country='CN'/g" "$WIFI_UC" || true
 fi
 
-# 6. 注入预置根目录覆盖文件（含解锁 160MHz BDF、LED 驱动服务、最新 Mihomo 内核及 SmartDNS UI 插件）
+# 6. 注入 Files/ 预置覆盖文件（当前包含：解锁 160MHz 的 QCN9074 board-2.bin、
+#    AX9000 NSS 兼容性 uci-defaults 脚本；LED 灯效脚本已移除，不再包含 LED 服务）
 mkdir -p ./files/etc/openclash/core ./files/usr/lib/smartdns ./files/usr/share/smartdns
 if [ -d "$GITHUB_WORKSPACE/Files" ]; then
 	cp -rf "$GITHUB_WORKSPACE/Files/." ./files/
 	chmod +x ./files/usr/sbin/* ./files/etc/init.d/* ./files/etc/uci-defaults/* 2>/dev/null || true
 fi
 
+# 以下为 CI 构建期的无条件预下载（Verify.sh 会校验这两个预置文件是否到位；
+# 本地编译由 Build-Local.sh 按 Config/AX9000-NSS.txt 的开关决定是否下载）
 echo "Pre-downloading OpenClash arm64 Meta (mihomo) core..."
 curl -fSL --connect-timeout 30 --retry 3 \
 	"https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz" \

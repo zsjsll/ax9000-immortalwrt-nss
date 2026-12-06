@@ -41,7 +41,7 @@ UPDATE_PACKAGE() {
 	find ./package/feeds/ -xtype l -delete 2>/dev/null || true
 }
 
-# 1. NSS 硬件流控脚本 (nss.qos / nss-zk.qos)
+# 1. NSS 硬件流控脚本 (只安装 nss-zk.qos；LuCI 中队列规则须选 fq_codel、脚本选 nss-zk.qos，接口勿绑 pppoe-wan)
 UPDATE_PACKAGE "sqm-scripts-nss" "qosmio/sqm-scripts-nss" "main"
 
 # 2. Argon 主题（该仓库无 master/main，只有按 OpenWrt 版本命名的分支）

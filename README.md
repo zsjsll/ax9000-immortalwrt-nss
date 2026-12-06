@@ -12,7 +12,7 @@
 | **L2/L3 路由与 NAT** | `kmod-qca-nss-dp` + `kmod-qca-nss-drv` + `kmod-qca-nss-ecm` | IPv4 / IPv6 线速路由转发、NAT 硬件加速（2.5G 跑满 CPU 近 0% 占用） |
 | **Wi-Fi 硬件卸载** | `CONFIG_ATH11K_NSS_SUPPORT=y` + `wifi-meshmgr` + 三频漫游补丁 | 2.4G / 5.2G / 5.8G (QCN9074 160MHz) 无线流量直通 NSS，含跨频段漫游防断流补丁 |
 | **PPPoE / 网桥 / VLAN** | `pppoe` / `bridge-mgr` / `vlan-mgr` / `lag-mgr` | 光猫桥接路由器 PPPoE 拨号、VLAN 划分、链路聚合全部走 NSS 硬加速 |
-| **NSS 硬件流控 (SQM)** | `kmod-qca-nss-drv-qdisc` + `igs` + `sqm-scripts-nss` | 支持在 LuCI → SQM QoS 中启用 `nss.qos` (`nssfq_codel`)，千兆以上带宽抗 Bufferbloat 不降速 |
+| **NSS 硬件流控 (SQM)** | `kmod-qca-nss-drv-qdisc` + `igs` + `sqm-scripts-nss` | 支持在 LuCI → SQM QoS 中启用 NSS 硬件流控（队列规则选 `fq_codel`、脚本选 `nss-zk.qos`，整形由 `nssfq_codel` 在 NPU 硬件执行），千兆以上带宽抗 Bufferbloat 不降速 |
 | **硬件加密引擎** | `nss-eip-firmware` + `kmod-qca-nss-crypto` | 激活高通 EIP-197 硬件加密卸载引擎 |
 | **组播与隧道协议** | `kmod-qca-mcs` / `gre` / `vxlanmgr` / `l2tpv2` / `map-t` / `tun6rd` | IPTV 组播侦听加速及各类 IPv4/IPv6 隧道硬件卸载 |
 | **AX9000 专属硬件** | `kmod-hwmon-emc2305` + `qcn9074-ddwrt` + `ipq-wifi-xiaomi_ax9000` | 原生驱动 AX9000 顶部散热风扇 PWM 温控，完整驱动四张无线网卡 |
@@ -65,7 +65,13 @@ nss_stats
 /etc/init.d/qca-nss-ecm status
 ```
 
-- **开启 NSS 硬件 SQM 流控（可选）**：进入 LuCI → `网络` → `SQM QoS`，基本设置选择 WAN 口，队列规则（Queue Discipline）选择 `nss.qos` 或 `nss-zk.qos` 即可使用 NSS 硬件流控。
+- **开启 NSS 硬件 SQM 流控（可选）**：进入 LuCI → `网络` → `SQM QoS` 添加实例。NSS 硬件 SQM 只有 fq_codel 一种实现，以下是唯一受支持的配置组合：
+  - **接口**：选择以太网适配器（如 `wan` 或 `eth1`），**不要**选择 `pppoe-wan` 隧道接口——绑错接口会导致 NSS 固件命令无响应（每条 tc 命令阻塞最长 10 秒），LuCI 管理页卡死约 10 分钟且所绑接口断流；
+  - **队列规则（Queue Discipline）**：必须选 `fq_codel`。NSS 没有 cake/pie 实现，`nss-zk.qos` 脚本会直接拒绝 cake；社区实测 cake 组合会导致所绑接口流量黑洞；
+  - **队列设置脚本（Queue setup script）**：选 `nss-zk.qos`（本仓库的 `sqm-scripts-nss` 包只安装了该脚本，不存在 `nss.qos`）；
+  - **速度**：单位为 kbit，填实际线路速率的 ~95%（如 1000M 宽带填 `950000`）；
+  - **PPPoE 拨号用户**：脚本将 overhead 硬编码为 18 字节，对 PPPoE 偏小，建议在实例「高级选项」中填 `overhead 32`（社区 fork 实测 32–36），否则限速会略微偏高；
+  - **已知限制**：不支持流量分类 / DSCP 标记 / ECN 标记（NSS 驱动限制）；路由器重启后 `sqm` 服务可能不自启，可在「系统 → 启动 → 本地启动脚本」加入 `sh -c 'sleep 15 && /etc/init.d/sqm start' &` 兜底。
 - **OpenClash 与 NSS 共存建议**：OpenClash 推荐使用 **Fake-IP (增强) + TUN 模式（或 Meta 内核混合模式）**；国内直连流量、BT/PT、IPv6 及局域网内网互访会自动走 NSS 硬件加速，代理流量走 Mihomo 内核，兼顾跑满宽带与科学分流。
 
 ---

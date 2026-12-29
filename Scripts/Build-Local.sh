@@ -368,32 +368,48 @@ download_mihomo() {
 }
 
 resolve_smartdns_asset_url() {
-	# 方式 1：有 GITHUB_TOKEN 时走 API（配额 5000 次/小时）
-	if [ -n "${GITHUB_TOKEN:-}" ] && command -v jq >/dev/null 2>&1; then
+	# 解析顺序与 Scripts/Settings.sh 保持一致：
+	#   1) 匿名 API（60 次/小时）
+	#   2) 有 GITHUB_TOKEN 时改用认证 API（5000 次/小时）
+	#   3) 不访问 API：releases/latest 重定向 + 网页资产列表
+	if command -v jq >/dev/null 2>&1; then
 		local api_url
 		api_url=$(curl -fsSL --connect-timeout 15 \
-			-H "Authorization: Bearer $GITHUB_TOKEN" \
 			-H "Accept: application/vnd.github+json" \
-			"https://api.github.com/repos/pymumu/smartdns/releases/latest" 2>/dev/null \
+			"https://api.github.com/repos/smartdns/smartdns/releases/latest" 2>/dev/null \
 			| jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
 			| head -n 1)
 		if [ -n "$api_url" ] && [ "$api_url" != "null" ]; then
 			printf '%s\n' "$api_url"
 			return 0
 		fi
+
+		if [ -n "${GITHUB_TOKEN:-}" ]; then
+			api_url=$(curl -fsSL --connect-timeout 15 \
+				-H "Authorization: Bearer $GITHUB_TOKEN" \
+				-H "Accept: application/vnd.github+json" \
+				"https://api.github.com/repos/smartdns/smartdns/releases/latest" 2>/dev/null \
+				| jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
+				| head -n 1)
+			if [ -n "$api_url" ] && [ "$api_url" != "null" ]; then
+				printf '%s\n' "$api_url"
+				return 0
+			fi
+		fi
 	fi
 
-	# 方式 2：不走 API，解析 releases/latest 的 302 重定向拿到 tag
+	# 方式 3：不走 API，解析 releases/latest 的 302 重定向拿到 tag
 	local tag
 	tag=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
-		"https://github.com/pymumu/smartdns/releases/latest" 2>/dev/null \
+		"https://github.com/smartdns/smartdns/releases/latest" 2>/dev/null \
 		| sed -n 's#.*/tag/##p')
 	[ -n "$tag" ] || return 1
 
-	# 方式 3：从 expanded_assets 的网页片段提取资产链接（HTML，不消耗 API 配额）
+	# 方式 4：从 expanded_assets 的网页片段提取资产链接（HTML，不消耗 API 配额）
+	# 仓库曾从 pymumu/smartdns 迁移至 smartdns/smartdns，故路径不写死仓库名
 	local asset
-	asset=$(curl -fsSL "https://github.com/pymumu/smartdns/releases/expanded_assets/${tag}" 2>/dev/null \
-		| grep -oE "/pymumu/smartdns/releases/download/[^\"']*aarch64-linux-all\\.tar\\.gz" \
+	asset=$(curl -fsSL "https://github.com/smartdns/smartdns/releases/expanded_assets/${tag}" 2>/dev/null \
+		| grep -oE "/[^\"']+/[^\"']+/releases/download/[^\"']*aarch64-linux-all\\.tar\\.gz" \
 		| head -n 1)
 	[ -n "$asset" ] || return 1
 
@@ -415,8 +431,8 @@ download_smartdns_ui() {
 	fi
 	local url tmp
 	if ! url=$(resolve_smartdns_asset_url); then
-		warn "无法解析 SmartDNS 发布包地址（GitHub API 限流或网络异常）"
-		warn "可手动下载 aarch64-linux-all 包后放置：$so 与 $www"
+		warn "无法解析 SmartDNS 发布包地址（匿名/认证 API 均被限流，且网页资产列表解析失败；也可能是上游仓库改名或网络异常）"
+		warn "可 export GITHUB_TOKEN=<token> 重试，或手动下载 aarch64-linux-all 包后放置：$so 与 $www"
 		return 0
 	fi
 	log "SmartDNS 下载地址：$url"

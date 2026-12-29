@@ -128,7 +128,7 @@ jobs:
           resolve_smartdns_asset_url() {
             local url
             url=$(curl -fsSL --connect-timeout 15 \
-              "https://api.github.com/repos/pymumu/smartdns/releases/latest" 2>/dev/null \
+              "https://api.github.com/repos/smartdns/smartdns/releases/latest" 2>/dev/null \
               | jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
               | head -n 1)
             if [ -n "$url" ] && [ "$url" != "null" ]; then
@@ -140,7 +140,7 @@ jobs:
               url=$(curl -fsSL --connect-timeout 15 \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
-                "https://api.github.com/repos/pymumu/smartdns/releases/latest" 2>/dev/null \
+                "https://api.github.com/repos/smartdns/smartdns/releases/latest" 2>/dev/null \
                 | jq -r '.assets[]? | select(.name | test("aarch64-linux-all\\.tar\\.gz$")) | .browser_download_url' 2>/dev/null \
                 | head -n 1)
               if [ -n "$url" ] && [ "$url" != "null" ]; then
@@ -151,12 +151,12 @@ jobs:
 
             local tag asset
             tag=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
-              "https://github.com/pymumu/smartdns/releases/latest" 2>/dev/null \
+              "https://github.com/smartdns/smartdns/releases/latest" 2>/dev/null \
               | sed -n 's#.*/tag/##p')
             [ -n "$tag" ] || return 1
 
-            asset=$(curl -fsSL "https://github.com/pymumu/smartdns/releases/expanded_assets/${tag}" 2>/dev/null \
-              | grep -oE "/pymumu/smartdns/releases/download/[^\"']*aarch64-linux-all\\.tar\\.gz" \
+            asset=$(curl -fsSL "https://github.com/smartdns/smartdns/releases/expanded_assets/${tag}" 2>/dev/null \
+              | grep -oE "/[^\"']+/[^\"']+/releases/download/[^\"']*aarch64-linux-all\\.tar\\.gz" \
               | head -n 1)
             [ -n "$asset" ] || return 1
 

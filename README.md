@@ -17,6 +17,7 @@
 | **组播与隧道协议** | `kmod-qca-mcs` / `gre` / `vxlanmgr` / `l2tpv2` / `map-t` / `tun6rd` | IPTV 组播侦听加速及各类 IPv4/IPv6 隧道硬件卸载 |
 | **AX9000 专属硬件** | `kmod-hwmon-emc2305` + `qcn9074-ddwrt` + `ipq-wifi-xiaomi_ax9000` | 原生驱动 AX9000 顶部散热风扇 PWM 温控，完整驱动四张无线网卡 |
 | **内置常用插件** | `OpenClash` (已内置 arm64 Mihomo 内核)、`SmartDNS`、`ddns-go`、`acme`、`Bootstrap` 主题、`SQM`、`UPnP`、`udpxy`、`WOL`、`Dawn` 等 | 对齐现有路由器插件习惯，刷完开箱即用 |
+| **Gately 网关** | `gately` + `luci-app-gately`（极速重打包自动注入）、`kmod-wireguard` | 单二进制 Web 网关：反代/自动 HTTPS/DDNS/NAT 穿透/WAF/组网，WireGuard 走内核模式 |
 
 ---
 
@@ -32,6 +33,7 @@
 ### 工作流 B：`Fast Repack AX9000 (3-Min ImageBuilder)`（日常增删插件 / 改预置文件）
 - **适用场景**：**不换内核**，只想日常增减插件（直接改 `Config/AX9000-NSS.txt` 或在运行弹窗 `EXTRA_PACKAGES` 填入如 `tailscale luci-app-samba4 -luci-app-vsftpd`）、更新 `Files/` 下的预置文件或修改默认后台 IP。
 - **耗时**：**仅需 2 ~ 3 分钟**即出新固件并自动发版到 Releases！（注：需等有带 `imagebuilder` 产物的完整编译完成后即可永久复用该底座）。
+- > 默认只使用完整编译底座自带的包（与内核完全同源）；若 `EXTRA_PACKAGES` 要加入底座没编译过的包（如 `tailscale`），请把工作流入参 `ALLOW_REMOTE_PACKAGES` 设为 `true` 以从官方 snapshots 拉取（会卸载 `CONFIG_IB_STANDALONE`，可能升级覆盖本地同版本软件包，谨慎使用；默认 `false`）。
 
 ---
 
@@ -80,6 +82,9 @@ nss_stats
 
 - 编辑 [`Config/AX9000-NSS.txt`](./Config/AX9000-NSS.txt)：新增 `CONFIG_PACKAGE_luci-app-xxx=y` 或注释掉不需要的包，提交 `git push` 后在 Actions 点击运行即可。
 - 如需引入新的 GitHub 第三方仓库插件，在 [`Scripts/Packages.sh`](./Scripts/Packages.sh) 中添加一行 `UPDATE_PACKAGE` 即可。
+- **Gately**：`Fast Repack AX9000` 工作流默认自动拉取 [wangwanjie/gately](https://github.com/wangwanjie/gately) 最新 Release 的 `gately_*_openwrt_arm64.apk` 与 `luci-app-gately_*_openwrt_all.apk`，放入 ImageBuilder 本地包仓库并安装进固件（工作流入参 `INCLUDE_GATELY` 可关闭）。其他离线预编译 `.apk`/`.ipk` 放到仓库 `Packages/` 目录也会自动合入。
+- **WireGuard 内核模式**：`Config/AX9000-NSS.txt` 已开启 `CONFIG_PACKAGE_kmod-wireguard=y`，供 Gately 内置 WireGuard 创建内核网卡（不开则自动回退内嵌 `wireguard-go`，依赖 `/dev/net/tun`）；`luci-proto-wireguard` 是 LuCI/netifd 原生 WireGuard 配置页，Gately 不需要，已明确关闭。
+- ⚠️ `kmod-wireguard` 属于内核模块，必须在 `Config/AX9000-NSS.txt` 中保持开启并跑一次「完整编译」生成带它的专属 ImageBuilder，之后的极速重打包才会包含它（远程 snapshots 的 kmod 与自定义内核 vermagic 不匹配）；完整编译产出的固件不含 Gately，使用极速重打包产物即可。
 
 ---
 
@@ -127,7 +132,10 @@ git clone --depth=1 --single-branch --branch main \
 | `./Scripts/Build-Local.sh --skip-update-source` | 复用已有 `wrt/`，仅在缺失时拉取（默认行为是强制同步远端最新） |
 | `./Scripts/Build-Local.sh --skip-clean-source` | 跳过源码树重置（默认每次构建都会 `git reset --hard` + `clean -fd`） |
 | `./Scripts/Build-Local.sh --force` | 彻底重置：删除 `.cache` 与整个 `wrt/`，重新拉取源码后全量编译（耗时最久） |
+| `./Scripts/Build-Local.sh --no-repack` | 完整编译后不自动运行极速重打包（默认会自动打包并集成 Gately） |
+| `./Scripts/Build-Local.sh --no-gately` | 自动极速重打包时不集成 Gately |
 | `./Scripts/Build-Local.sh --help` | 查看全部参数 |
+| `./Scripts/Clean-Local.sh` | 清理本地编译生成物（见 6.9，支持 `--keep-source` / `--keep-cache` / `--dry-run`） |
 
 ### 6.3 环境变量
 
@@ -169,6 +177,7 @@ DIST_DIR=/mnt/d/firmware
 | Generate & Audit Configuration | 内联 `Settings.sh` 的定制（IP/主机名/无线国家码/状态页标识）+ `prepare-build-host.sh` + `make defconfig` + `Verify.sh` |
 | Prepare Prebuilt Rust Toolchain | `prepare-rust.sh`（失败自动回退源码编译） |
 | Download / Compile | `make download` → `make -j`（失败自动降级 `-j1 V=s`） |
+| （无对应 CI 步骤） | 完整编译完成后自动调用 `Repack-Local.sh`：用刚生成的专属 ImageBuilder 叠加 `Packages/` 预编译包并自动从 GitHub 拉取最新 Gately，重新打包到 `dist/` |
 
 > 说明：本地脚本**不会修改** `Settings.sh` / `Packages.sh` / `Verify.sh`，只是复用或内联它们的等价逻辑。
 
@@ -191,6 +200,7 @@ SmartDNS 的地址解析顺序：① 原来的匿名 API；② 若设置了 `GIT
   - `sha256sums` 与 `*.manifest`
 - 原始输出目录：`wrt/bin/targets/qualcommax/ipq807x/`
 - 可用环境变量 `DIST_DIR` 自定义收集目录（默认 `<仓库根>/dist`）
+- 默认会在完整编译完成后自动运行一次本地极速重打包（见 6.8）：`dist/` 中的 `*ax9000*` 固件与 `sha256sums` 会替换为**带 Gately 的最终成品**（`--no-repack` 可保留原始完整编译固件）
 - 完整构建日志：`build-logs/local-build-<时间戳>.log`
 
 ### 6.7 常见问题
@@ -200,4 +210,46 @@ SmartDNS 的地址解析顺序：① 原来的匿名 API；② 若设置了 `GIT
 - **`Verify.sh` 报缺少 SmartDNS 预置文件**：SmartDNS 未启用时属预期；脚本会自动创建临时占位通过审计，并在退出时删除，不会进入固件。
 - **内存不足 / 编译被 OOM 杀掉**：降低 `JOBS`（如 `JOBS=4`），BTF 的 `pahole` 阶段峰值内存较高。
 - **只改了插件配置想快速出固件**：优先用工作流 B（ImageBuilder，2~3 分钟），无需本地全量编译。
+
+### 6.8 本地极速重打包（ImageBuilder，不重编内核）
+
+`Build-Local.sh` 完整编译完成后会**默认自动运行**本脚本（`--no-repack` 可关闭），主要目的就是把不在 OpenWrt feeds 中的 **Gately 自动从 GitHub 拉取最新官方包并打进固件**。也可以单独运行（用本地 ImageBuilder 复用，复现 CI 工作流 B，只换插件/预置文件，几分钟出固件）：
+
+```bash
+./Scripts/Repack-Local.sh                  # 自动用 dist/ 或 wrt/bin 下最新的满血 NSS ImageBuilder
+./Scripts/Repack-Local.sh --no-gately      # 本次不集成 Gately
+./Scripts/Repack-Local.sh --download       # 本地还没有 ImageBuilder 时，从本仓库 Releases 下载
+```
+
+| 参数 | 说明 |
+| :--- | :--- |
+| `--ib <tar.zst>` | 指定 ImageBuilder 压缩包 |
+| `--ib-dir <dir>` | 指定已解压的 ImageBuilder 目录（可复用，省去每次解压） |
+| `--download` / `--ib-release <tag>` | 本地没有 ImageBuilder 时从 GitHub Releases 下载（`--ib-release` 指定 tag） |
+| `--no-gately` / `--gately-tag <tag>` | 跳过 Gately 集成 / 锁定 Gately 版本（默认自动拉最新 Release） |
+| `--extra-packages "..."` | 临时增删包，等同 CI 的 `EXTRA_PACKAGES` |
+| `--remote-packages` | 允许从官方 snapshots 拉取本地 ImageBuilder 没编译过的额外包（默认关闭，只用本地同源包） |
+| `--keep-work` | 保留解压出的临时 ImageBuilder 目录 |
+
+- 与 CI 工作流 B 行为一致：按 `Config/AX9000-NSS.txt` 解析包列表、自动重建 ImageBuilder 的包索引、合入 `Packages/` 下的预编译 `.apk`/`.ipk`、注入 `Files/`、mihomo 内核、SmartDNS UI 与 LAN 默认配置。
+- **默认仅使用 ImageBuilder 自带的本地包**（不启用官方 snapshots 源），避免远程较新版本覆盖本地包或引入 kmod vermagic 不匹配；`Config` 中已过时/改名或当前底座尚未编译出的包会被自动剔除并告警（如尚未重新完整编译的 `kmod-wireguard`，此时 Gately WireGuard 自动回退内嵌 `wireguard-go`）。
+- Gately 的 apk 文件名不是 `name-version.apk` 格式，脚本会以**文件路径**直接传给 `PACKAGES` 安装（否则 apk 目录索引会报 `package mentioned in index not found`）。
+- Gately 包缓存于 `.cache/gately/<tag>/`；mihomo / SmartDNS 也使用 `.cache/` 缓存，离线可复用。
+- 产物复制到 `dist/`（只覆盖本次的 `*ax9000*` 与 `sha256sums`，不会删除 `dist/` 里已有的 ImageBuilder 压缩包）；日志在 `build-logs/local-repack-*.log`。
+- ⚠️ 若 `Config/AX9000-NSS.txt` 开启了 `kmod-wireguard` 而当前 ImageBuilder 底座不含它（还没重新完整编译），脚本会自动临时剔除并警告，Gately 的 WireGuard 回退到内嵌 `wireguard-go`。
 - **从 `Files/` 删除的文件仍出现在固件里**：已修复——每次构建会删除并重建 `wrt/files/`（该目录被 `.gitignore` 忽略，纯本地产物），然后只由 `Files/` 填充，不会再残留上一轮的覆盖文件。
+
+### 6.9 清理编译产物
+
+编译/打包会占用大量磁盘（完整编译的源码树、`build_dir`、`staging_dir`、ccache、`dl` 等，动辄 20~30 GB）。用 `Scripts/Clean-Local.sh` 一键清理：
+
+```bash
+./Scripts/Clean-Local.sh                # 删除全部生成物（wrt/、dist/、upload/、build-logs/、build-reports/、.cache/、.wrt-clone.*）
+./Scripts/Clean-Local.sh --keep-source  # 保留 wrt/ 源码树与 wrt/dl/，只清构建输出（bin/build_dir/staging_dir/tmp/.ccache/feeds/files/logs/.config* 等）
+./Scripts/Clean-Local.sh --keep-cache   # 保留 .cache/（mihomo / SmartDNS / Gately 下载缓存）
+./Scripts/Clean-Local.sh --dry-run      # 只预览将删除的内容和大小，不实际删除
+./Scripts/Clean-Local.sh --yes          # 兼容旧用法（默认即直接删除，无需确认）
+```
+
+- 仓库输入（`Config/`、`Files/`、`Patches/`、`Scripts/`、`.github/`、`README.md`、`.env` 等）**不会被删除**。
+- 删除 `wrt/` 后，下次运行 `./Scripts/Build-Local.sh` 会自动重新拉取源码与 feeds 并全量编译；也可先 `./Scripts/Repack-Local.sh --download` 从 Releases 重新拉取 ImageBuilder 快速打包。

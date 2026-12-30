@@ -15,6 +15,8 @@
 #   ./Scripts/Build-Local.sh --skip-update-source # 复用已有 wrt/，仅在缺失时才拉取（默认行为是强制同步远端最新）
 #   ./Scripts/Build-Local.sh --skip-clean-source # 跳过源码树重置（默认每次都会 reset --hard + clean 未跟踪文件）
 #   ./Scripts/Build-Local.sh --force           # 彻底重置：删除 .cache 与整个 wrt/，重新拉取后全量编译（耗时最久）
+#   ./Scripts/Build-Local.sh --no-repack       # 完整编译后不自动运行极速重打包（默认会自动集成 Gately）
+#   ./Scripts/Build-Local.sh --no-gately       # 自动极速重打包时不集成 Gately
 #
 # 可用环境变量:
 #   JOBS=8 WRT_IP=192.168.31.1 WRT_NETMASK=255.255.255.0 WRT_NAME=ABC
@@ -72,6 +74,8 @@ KEEP_CONFIG=0
 UPDATE_SOURCE=1
 CLEAN_SOURCE=1
 FORCE=0
+REPACK=1
+REPACK_NO_GATELY=0
 
 log()  { printf '\033[1;32m[%s]\033[0m %s\n' "$(date +%H:%M:%S)" "$*"; }
 warn() { printf '\033[1;33m[警告]\033[0m %s\n' "$*" >&2; }
@@ -108,6 +112,8 @@ for arg in "$@"; do
 		--skip-update-source) UPDATE_SOURCE=0 ;;
 		--skip-clean-source) CLEAN_SOURCE=0 ;;
 		--force)             FORCE=1 ;;
+		--no-repack)      REPACK=0 ;;
+		--no-gately)      REPACK_NO_GATELY=1 ;;
 		-h|--help)        usage; exit 0 ;;
 		*)                die "未知参数：$arg（用 --help 查看用法）" ;;
 	esac
@@ -583,4 +589,36 @@ if [ $((LINKED + COPIED)) -gt 0 ]; then
 else
 	warn "未在 $OUT_DIR 找到固件产物，请检查上方编译日志"
 fi
+# ---------------------------------------------------------------------------
+# 8. 自动极速重打包（ImageBuilder）：集成 Gately 等第三方预编译包
+#    Gately 不在 OpenWrt feeds 中，完整编译无法直接选中；这里用刚编译出的专属
+#    ImageBuilder 调用 Repack-Local.sh，自动从 GitHub 拉取最新 Gately 官方 OpenWrt
+#    包并重新打包，dist/ 中的固件会被替换为最终成品。
+# ---------------------------------------------------------------------------
+if [ "$REPACK" -eq 1 ]; then
+	if [ -x "$ROOT_DIR/Scripts/Repack-Local.sh" ]; then
+		IB_FILE="$(ls -t "$OUT_DIR"/*imagebuilder*.tar.zst 2>/dev/null | head -n 1 || true)"
+		if [ -z "$IB_FILE" ]; then
+			warn "未找到 ImageBuilder 产物，跳过自动极速重打包（固件将不含 Gately）"
+		else
+			log "完整编译完成，自动运行本地极速重打包（自动拉取最新 Gately；--no-repack / --no-gately 可控制）"
+			REPACK_ARGS=(--ib "$IB_FILE")
+			if [ "$REPACK_NO_GATELY" -eq 1 ]; then
+				REPACK_ARGS+=(--no-gately)
+			fi
+			if env DIST_DIR="$DIST_DIR" CACHE_DIR="$CACHE_DIR" \
+				WRT_IP="$WRT_IP" WRT_NETMASK="$WRT_NETMASK" WRT_NAME="$WRT_NAME" \
+				bash "$ROOT_DIR/Scripts/Repack-Local.sh" "${REPACK_ARGS[@]}"; then
+				log "自动极速重打包完成，dist/ 中的固件已包含 Gately（及 Config 全部插件）"
+			else
+				warn "自动极速重打包失败，已保留完整编译固件；可稍后手动运行 ./Scripts/Repack-Local.sh"
+			fi
+		fi
+	else
+		warn "未找到 Scripts/Repack-Local.sh，跳过自动极速重打包"
+	fi
+else
+	log "已指定 --no-repack：跳过自动极速重打包（固件将不含 Gately）"
+fi
+
 log "完整日志：$LOG_FILE"

@@ -13,6 +13,16 @@ on:
         required: false
         default: ''
         type: string
+      INCLUDE_GATELY:
+        description: '是否把 Gately 最新官方 OpenWrt 包（arm64 本体 + LuCI 插件）集成进固件'
+        required: false
+        default: true
+        type: boolean
+      ALLOW_REMOTE_PACKAGES:
+        description: '是否允许从官方 snapshots 拉取未编译的额外包（默认只用本地 ImageBuilder 包，避免覆盖本地版本或引入 kmod 不匹配）'
+        required: false
+        default: false
+        type: boolean
       LAN_IP:
         description: '默认后台管理 IP'
         required: false
@@ -42,12 +52,15 @@ jobs:
       WRT_IP: ${{ inputs.LAN_IP || '192.168.31.1' }}
       WRT_NETMASK: ${{ inputs.LAN_NETMASK || '255.255.255.0' }}
       WRT_NAME: ${{ inputs.HOSTNAME || 'ABC' }}
+      WRT_INCLUDE_GATELY: ${{ inputs.INCLUDE_GATELY }}
+      WRT_ALLOW_REMOTE_PACKAGES: ${{ inputs.ALLOW_REMOTE_PACKAGES }}
       TZ: Asia/Shanghai
       # 以下变量在运行时由 $GITHUB_ENV 动态写入；预声明仅为消除编辑器 schema 警告，
       # 运行时实际值以 $GITHUB_ENV 为准
       WRT_DATE: ''
       BASE_TAG: ''
       FINAL_PKGS: ''
+      GATELY_TAG: ''
 
     steps:
       - name: Checkout Repository
@@ -95,21 +108,56 @@ jobs:
         run: |
           cd /tmp/ib
 
-          # 1. 允许在优先使用本地满血 NSS/kmod 包的同时，从官方源拉取新增的纯应用层 .apk 包
-          sed -i 's/^CONFIG_IB_STANDALONE=y/# CONFIG_IB_STANDALONE is not set/' .config
+          # 1. 默认仅使用本地满血 NSS ImageBuilder 自带的包（与完整编译同源，避免官方 snapshots 的
+          #    新版本覆盖本地包或引入 kmod 不匹配）；需要临时从官方源拉取未编译过的纯应用层包时，
+          #    把工作流入参 ALLOW_REMOTE_PACKAGES 设为 true
           sed -i 's/^CONFIG_SIGNATURE_CHECK=y/# CONFIG_SIGNATURE_CHECK is not set/' .config
-
-          cat > repositories <<'EOF'
+          if [ "${WRT_ALLOW_REMOTE_PACKAGES:-false}" = "true" ]; then
+            echo "ALLOW_REMOTE_PACKAGES=true: 启用官方 snapshots 软件源"
+            sed -i 's/^CONFIG_IB_STANDALONE=y/# CONFIG_IB_STANDALONE is not set/' .config
+            cat > repositories <<'EOF'
           https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/base/packages.adb
           https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/luci/packages.adb
           https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/packages/packages.adb
           https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/routing/packages.adb
           https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/telephony/packages.adb
           EOF
+          fi
 
           # 如需临时加入第三方预编译 .apk/.ipk，只需放到仓库 Packages/ 目录下即可自动合入
+          mkdir -p ./packages
           if [ -d "$GITHUB_WORKSPACE/Packages" ]; then
             find "$GITHUB_WORKSPACE/Packages" -type f \( -name "*.apk" -o -name "*.ipk" \) -exec cp -f {} ./packages/ \;
+          fi
+
+          # 1.1 自动拉取 Gately 最新官方 OpenWrt 包（arm64 本体 + 架构无关 LuCI 插件）到本地包仓库
+          #     ImageBuilder 会在 make image 时自动重建 packages/ 的索引并安装这些本地包
+          if [ "${WRT_INCLUDE_GATELY:-true}" = "true" ]; then
+            GATELY_TAG=$(gh release view -R wangwanjie/gately --json tagName -q .tagName 2>/dev/null || true)
+            if [ -z "${GATELY_TAG:-}" ]; then
+              GATELY_TAG=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+                https://github.com/wangwanjie/gately/releases/latest 2>/dev/null \
+                | sed -n 's#.*/tag/##p' || true)
+            fi
+            [ -n "${GATELY_TAG:-}" ] || { echo "ERROR: 无法获取 Gately 最新版本号" >&2; exit 1; }
+            echo "Downloading Gately ${GATELY_TAG} OpenWrt packages..."
+            if ! gh release download "$GATELY_TAG" -R wangwanjie/gately \
+                -p "gately_*_openwrt_arm64.apk" \
+                -p "luci-app-gately_*_openwrt_all.apk" \
+                -D ./packages --clobber; then
+              echo "gh release download 失败，回退为直链下载..."
+              curl -fSL --connect-timeout 30 --retry 3 \
+                -o "./packages/gately_${GATELY_TAG}_openwrt_arm64.apk" \
+                "https://github.com/wangwanjie/gately/releases/download/${GATELY_TAG}/gately_${GATELY_TAG}_openwrt_arm64.apk"
+              curl -fSL --connect-timeout 30 --retry 3 \
+                -o "./packages/luci-app-gately_${GATELY_TAG}_openwrt_all.apk" \
+                "https://github.com/wangwanjie/gately/releases/download/${GATELY_TAG}/luci-app-gately_${GATELY_TAG}_openwrt_all.apk"
+            fi
+            ls -lh ./packages/gately_*_openwrt_arm64.apk ./packages/luci-app-gately_*_openwrt_all.apk
+            GATELY_ARM64_APK=$(ls ./packages/gately_*_openwrt_arm64.apk | head -n 1 || true)
+            GATELY_LUCI_APK=$(ls ./packages/luci-app-gately_*_openwrt_all.apk | head -n 1 || true)
+            [ -n "$GATELY_ARM64_APK" ] && [ -n "$GATELY_LUCI_APK" ] || { echo "ERROR: 未找到已下载的 Gately apk" >&2; exit 1; }
+            echo "GATELY_TAG=${GATELY_TAG}" >> "$GITHUB_ENV"
           fi
 
           # 2. 注入 Files/ 覆盖目录（含 160MHz BDF、5 网口硬件灯与顶灯服务、无线兼容脚本、最新 clash_meta 及 smartdns_ui.so）
@@ -196,7 +244,26 @@ jobs:
           PKG_ADD=$(sed -n 's/^CONFIG_PACKAGE_\([^=]*\)=y$/\1/p' "$GITHUB_WORKSPACE/Config/AX9000-NSS.txt" | grep -v '^dnsmasq_full_' | tr '\n' ' ')
           PKG_DEL=$(sed -n 's/^# CONFIG_PACKAGE_\([^ ]*\) is not set$/-\1/p; s/^CONFIG_PACKAGE_\([^=]*\)=n$/-\1/p' "$GITHUB_WORKSPACE/Config/AX9000-NSS.txt" | tr '\n' ' ')
 
-          FINAL_PKGS="$PKG_ADD $PKG_DEL ${{ inputs.EXTRA_PACKAGES }}"
+          # 过滤掉当前 ImageBuilder 本地不存在的包（例如 Config 中已过时/改名的条目，或完整编译
+          # 底座尚未包含的新增 kmod），否则 apk 会因找不到包直接失败。
+          FILTERED_PKG_ADD=""
+          for p in $PKG_ADD; do
+            if ls ./packages/"$p"-*.apk >/dev/null 2>&1; then
+              FILTERED_PKG_ADD="$FILTERED_PKG_ADD $p"
+            else
+              echo "WARNING: 包 $p 不在当前 ImageBuilder 中（源码已更名/移除或底座尚未重新完整编译），本次已临时剔除" >&2
+            fi
+          done
+          PKG_ADD="$FILTERED_PKG_ADD"
+
+          GATELY_PKGS=""
+          if [ "${WRT_INCLUDE_GATELY:-true}" = "true" ]; then
+            # 上游 apk 不是 name-version.apk 命名，走目录索引按包名安装会报
+            # “package mentioned in index not found”，这里直接以文件路径传给 PACKAGES
+            GATELY_PKGS="./packages/$(basename "$GATELY_ARM64_APK") ./packages/$(basename "$GATELY_LUCI_APK")"
+          fi
+
+          FINAL_PKGS="$PKG_ADD $PKG_DEL $GATELY_PKGS ${{ inputs.EXTRA_PACKAGES }}"
           echo "FINAL_PKGS=$FINAL_PKGS" >> "$GITHUB_ENV"
           echo "Resolved packages: $FINAL_PKGS"
 
@@ -206,6 +273,7 @@ jobs:
           cd /tmp/ib
           WRT_DATE=$(TZ=Asia/Shanghai date +"%Y.%m.%d-%H%M")
           echo "WRT_DATE=$WRT_DATE" >> "$GITHUB_ENV"
+          mkdir -p ./tmp
 
           make image \
             PROFILE="xiaomi_ax9000-stock" \
@@ -238,6 +306,7 @@ jobs:
             - **重打包时间**：`${{ env.WRT_DATE }}`
             - **默认后台地址**：`http://${{ env.WRT_IP }}`（子网掩码 `${{ env.WRT_NETMASK }}`，主机名 `${{ env.WRT_NAME }}`）
             - **已自动内置**：CN 区 160MHz 解锁版 `QCN9074 board-2.bin` 及 `Config/AX9000-NSS.txt` 全部插件
+            - **Gately**：${{ env.GATELY_TAG || '未包含' }}（`gately` + `luci-app-gately`，WireGuard 走内核 `kmod-wireguard`）
 
             #### 刷机文件选择
             - **不死 U-Boot Web 刷入**：`*-xiaomi_ax9000-stock-squashfs-factory.ubi`

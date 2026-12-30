@@ -46,6 +46,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
+      # CI 专属环境变量：产物固定收集到 upload/，并额外打包 vermagic 匹配的内核模块
+      OUT_DIR: ${{ github.workspace }}/upload
+      CI_COLLECT_PKGS: '1'
+      STRIP_CN_MIRRORS: '1'
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       WRT_REPO: https://github.com/VIKINGYFY/immortalwrt.git
       WRT_BRANCH: main
@@ -55,8 +59,8 @@ jobs:
       WRT_EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES || '' }}
       WRT_TEST: ${{ inputs.TEST_CONFIG_ONLY || false }}
       TZ: Asia/Shanghai
-      # 以下变量在运行时由 $GITHUB_ENV 动态写入；这里预声明一遍，
-      # 仅用于消除编辑器的 schema 警告（"Context access might be invalid"），运行值仍以 $GITHUB_ENV 为准
+      # 以下变量由 steps 写入状态文件后经 $GITHUB_ENV 注入后续步骤；
+      # 这里预声明仅用于消除编辑器 schema 警告，运行值以 $GITHUB_ENV 为准
       WRT_DATE: ''
       WRT_HASH: ''
       WRT_KVER: ''
@@ -94,36 +98,25 @@ jobs:
           ln -sfn /mnt/build_wrt "$GITHUB_WORKSPACE/wrt"
           df -h
 
-      - name: Clone Full-NSS ImmortalWrt Source
-        id: clone-code
+      - name: Normalize Script Files
         run: |
-          git clone --depth=1 --single-branch --branch "$WRT_BRANCH" "$WRT_REPO" ./wrt/
-          cd ./wrt/
+          find ./Config ./script -type f -exec dos2unix {} \;
+          chmod +x ./script/*.sh ./script/steps/*.sh
 
-          WRT_HASH=$(git rev-parse --short=10 HEAD)
-          WRT_DATE=$(TZ=Asia/Shanghai date +"%Y.%m.%d-%H%M")
+      - name: Step 00 - Pre-flight Check
+        run: bash script/steps/00_check.sh
+
+      - name: Step 01 - Clone Full-NSS ImmortalWrt Source
+        run: |
+          bash script/steps/01_source.sh
+          # CI 专属胶水：把状态文件导入后续步骤（缓存键/发版文案需要）
+          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
           WRT_CACHE_PREFIX="ax9000-full-nss-main"
           WRT_CACHE_KEY="${WRT_CACHE_PREFIX}-${WRT_HASH}-${{ github.run_id }}"
-
           {
-            echo "WRT_HASH=$WRT_HASH"
-            echo "WRT_DATE=$WRT_DATE"
             echo "WRT_CACHE_PREFIX=$WRT_CACHE_PREFIX"
             echo "WRT_CACHE_KEY=$WRT_CACHE_KEY"
           } >> "$GITHUB_ENV"
-
-          # 移除海外 GitHub Runner 访问缓慢的国内镜像源
-          PROJECT_MIRRORS_FILE="./scripts/projectsmirrors.json"
-          if [ -f "$PROJECT_MIRRORS_FILE" ]; then
-            jq --tab 'del(.[][] | select(test("\\.cn/|tencent|aliyun")))' \
-              "$PROJECT_MIRRORS_FILE" > "$PROJECT_MIRRORS_FILE.tmp" && \
-              mv "$PROJECT_MIRRORS_FILE.tmp" "$PROJECT_MIRRORS_FILE"
-          fi
-
-      - name: Normalize Local Scripts
-        run: |
-          find ./Config ./Scripts ./.github/scripts -type f -exec dos2unix {} \;
-          chmod +x ./Scripts/*.sh ./.github/scripts/*.sh
 
       - name: Restore Toolchain & CCache
         id: cache-restore
@@ -151,44 +144,32 @@ jobs:
             echo "Restored cache: ${{ steps.cache-restore.outputs.cache-matched-key }}"
           fi
 
-      - name: Update & Install Feeds
-        run: |
-          cd ./wrt/
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+      - name: Step 02 - Update & Install Feeds
+        run: bash script/steps/02_feeds.sh
 
-      - name: Apply AX9000 NSS Patches & Third-Party Packages
-        run: |
-          "$GITHUB_WORKSPACE/Scripts/Packages.sh"
-          cd ./wrt/
-          "$GITHUB_WORKSPACE/.github/scripts/prepare-i2c-tools.sh"
+      - name: Step 03 - Apply NSS Patches & Third-Party Packages
+        run: bash script/steps/03_packages.sh
 
-      - name: Generate & Audit Full-NSS Configuration
-        run: |
-          "$GITHUB_WORKSPACE/Scripts/Settings.sh"
-          cd ./wrt/
-          "$GITHUB_WORKSPACE/.github/scripts/prepare-build-host.sh"
-          make defconfig -j"$(nproc)"
-          "$GITHUB_WORKSPACE/Scripts/Verify.sh" "$GITHUB_WORKSPACE/wrt/.config"
+      - name: Step 04 - Generate Full-NSS Configuration
+        run: bash script/steps/04_config.sh
 
-      - name: Prepare Prebuilt Rust Toolchain
+      - name: Step 05 - Download mihomo / SmartDNS UI
         if: ${{ !inputs.TEST_CONFIG_ONLY }}
-        run: |
-          cd ./wrt/
-          "$GITHUB_WORKSPACE/.github/scripts/prepare-rust.sh"
+        run: bash script/steps/05_download.sh
 
-      - name: Download Package Sources
+      - name: Step 06 - Prepare Build Host & Rust Toolchain
         if: ${{ !inputs.TEST_CONFIG_ONLY }}
-        run: |
-          cd ./wrt/
-          make download -j"$(nproc)" || make download -j1 V=s
+        run: bash script/steps/06_host.sh
 
-      - name: Compile AX9000 Full-NSS Firmware
+      - name: Step 07 - Defconfig & Audit Configuration
+        run: |
+          bash script/steps/07_defconfig.sh
+          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
+
+      - name: Step 08 - Compile AX9000 Full-NSS Firmware
         id: compile
         if: ${{ !inputs.TEST_CONFIG_ONLY }}
-        run: |
-          cd ./wrt/
-          make -j"$(nproc)" || make -j1 V=s
+        run: bash script/steps/08_compile.sh
 
       - name: Save Toolchain & CCache
         if: ${{ always() && !inputs.TEST_CONFIG_ONLY && steps.compile.outcome != 'skipped' }}
@@ -200,31 +181,12 @@ jobs:
             ./wrt/staging_dir/host*
             ./wrt/staging_dir/tool*
 
-      - name: Collect Firmware & Diagnostics
-        if: always()
+      - name: Step 09 - Collect Firmware & Diagnostics
+        if: ${{ steps.compile.outcome != 'failure' }}
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/upload"
-          if [ -f ./wrt/.config ]; then
-            cp -f ./wrt/.config "$GITHUB_WORKSPACE/upload/Config-AX9000-Full-NSS-${WRT_DATE}.txt"
-          fi
-
-          if [ "${{ inputs.TEST_CONFIG_ONLY || false }}" != "true" ] && [ "${{ steps.compile.outcome }}" = "success" ]; then
-            cd ./wrt/
-            KVER=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^kernel - \K[0-9]+\.[0-9]+\.[0-9]+' {} \; | head -n 1 || echo "6.18")
-            LUCI_LIST=$(find ./bin/targets/ -type f -name "*.manifest" -exec grep -oP '^luci-(app|theme)[^ ]*' {} \; | sort -u | tr '\n' ' ' || true)
-            echo "WRT_KVER=$KVER" >> "$GITHUB_ENV"
-            echo "WRT_LUCI_LIST=$LUCI_LIST" >> "$GITHUB_ENV"
-
-            # 拷贝所有编译好的 AX9000 固件镜像、专属 NSS ImageBuilder、校验和与清单
-            find ./bin/targets/qualcommax/ipq807x/ -maxdepth 1 -type f \
-              \( -name "*ax9000*" -o -name "*imagebuilder*" -o -name "sha256sums" \) \
-              -exec cp -f {} "$GITHUB_WORKSPACE/upload/" \;
-
-            # 打包同批次 vermagic 完全匹配的内核模块与软件包仓库（方便日后离线补装任意 kmod）
-            tar -I 'zstd -T0 -3' -cf "$GITHUB_WORKSPACE/upload/ax9000-matching-packages-${WRT_DATE}.tar.zst" \
-              -C ./bin packages targets/qualcommax/ipq807x/packages
-          fi
-
+          bash script/steps/09_collect.sh
+          # CI 专属胶水：内核版本 / LuCI 清单注入发版文案
+          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
           ls -lh "$GITHUB_WORKSPACE/upload/"
 
       - name: Upload Build Artifacts

@@ -1,15 +1,14 @@
 .DS_Store
 wrt/
 upload/
-dist/
 .cache/
-build-reports/
+logs/
+ax9000_firmware/
 backups/
 *.bin
 !Files/**
 *.ubi
 *.itb
 *.tar.zst
-build-logs
 
 .wrt-clone.*

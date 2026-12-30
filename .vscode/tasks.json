@@ -1,0 +1,40 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		// -------------------------------------------------------------------
+		// Four build flows: call entry scripts (build.sh / clean.sh) directly, all sequential
+		// -------------------------------------------------------------------
+		{
+			"label": "Full Build",
+			"detail": "Full build with fast repack at the end (--full, 00→10 sequential)",
+			"type": "shell",
+			"command": "bash script/build.sh --full",
+			"options": { "cwd": "${workspaceFolder}" },
+			"problemMatcher": []
+		},
+		{
+			"label": "Build",
+			"detail": "Full build only, no fast repack (default, no flag)",
+			"type": "shell",
+			"command": "bash script/build.sh",
+			"options": { "cwd": "${workspaceFolder}" },
+			"problemMatcher": []
+		},
+		{
+			"label": "Fast Build",
+			"detail": "ImageBuilder fast repack, ~3 minutes, no kernel rebuild (--fast)",
+			"type": "shell",
+			"command": "bash script/build.sh --fast",
+			"options": { "cwd": "${workspaceFolder}" },
+			"problemMatcher": []
+		},
+		{
+			"label": "Clean",
+			"detail": "Clean build artifacts (clean.sh; add --dry-run to preview)",
+			"type": "shell",
+			"command": "bash script/clean.sh",
+			"options": { "cwd": "${workspaceFolder}" },
+			"problemMatcher": []
+		}
+	]
+}

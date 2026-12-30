@@ -1,0 +1,32 @@
+{
+	// Plan 模式 + manual 审批：只生成计划，执行前每一步都需手动确认，
+	// 不会自动切换到执行/autopilot 阶段
+	"chat.defaultConfiguration": {
+		"mode": "plan",
+		"approvals": "manual"
+	},
+
+	// 终端命令：以下命令必须手动确认，不自动放行
+	"chat.tools.terminal.autoApprove": {
+		"rm": false,
+		"rmdir": false,
+		"kill": false,
+		"curl": false,
+		"wget": false,
+		"eval": false,
+		"chmod": false,
+		"chown": false,
+		"sudo": false,
+		"/^git\\s+push/i": false,
+		"/^git\\s+reset\\s+--hard/i": false,
+		"/^git\\s+clean/i": false
+	},
+
+	// 文件编辑：wrt/ 构建目录下的修改需要确认
+	"chat.tools.edits.autoApprove": {
+		"wrt/**": true
+	},
+
+	// 不启用"一键全放行"
+	"chat.tools.global.autoApprove": false
+}

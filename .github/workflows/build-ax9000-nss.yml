@@ -59,8 +59,9 @@ jobs:
       WRT_EXTRA_PACKAGES: ${{ inputs.EXTRA_PACKAGES || '' }}
       WRT_TEST: ${{ inputs.TEST_CONFIG_ONLY || false }}
       TZ: Asia/Shanghai
-      # 以下变量由 steps 写入状态文件后经 $GITHUB_ENV 注入后续步骤；
-      # 这里预声明仅用于消除编辑器 schema 警告，运行值以 $GITHUB_ENV 为准
+      # 以下变量由 script/ci_state.sh 从 .cache/build-state.env 注入 $GITHUB_ENV；
+      # 这里预声明仅用于消除编辑器 schema 警告，运行值以 $GITHUB_ENV 为准。
+      # 发版标签/文案统一走 steps.meta.outputs.*，不再直接依赖这些 env。
       WRT_DATE: ''
       WRT_HASH: ''
       WRT_KVER: ''
@@ -110,7 +111,9 @@ jobs:
         run: |
           bash script/steps/01_source.sh
           # CI 专属胶水：把状态文件导入后续步骤（缓存键/发版文案需要）
-          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
+          # 注意：CACHE_DIR 是 common.sh 内部变量，未导出到 workflow 进程，
+          # 必须经 script/ci_state.sh 重新解析路径后注入，否则变量全为空。
+          bash script/ci_state.sh
           WRT_CACHE_PREFIX="ax9000-full-nss-main"
           WRT_CACHE_KEY="${WRT_CACHE_PREFIX}-${WRT_HASH}-${{ github.run_id }}"
           {
@@ -164,7 +167,7 @@ jobs:
       - name: Step 07 - Defconfig & Audit Configuration
         run: |
           bash script/steps/07_defconfig.sh
-          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
+          bash script/ci_state.sh
 
       - name: Step 08 - Compile AX9000 Full-NSS Firmware
         id: compile
@@ -186,14 +189,45 @@ jobs:
         run: |
           bash script/steps/09_collect.sh
           # CI 专属胶水：内核版本 / LuCI 清单注入发版文案
-          cat "$CACHE_DIR/build-state.env" >> "$GITHUB_ENV" 2>/dev/null || true
+          bash script/ci_state.sh
           ls -lh "$GITHUB_WORKSPACE/upload/"
+
+      # 统一计算发版元数据并做合法性校验：
+      # 之前 tag_name 直接拼 env.WRT_DATE，一旦为空就得到 "ax9000-nss-"，
+      # GitHub 判定 "tag_name is not well-formed"，finalize 阶段反复重试失败。
+      - name: Resolve Release Metadata
+        id: meta
+        if: always()
+        run: |
+          set -euo pipefail
+          DATE="${WRT_DATE:-}"
+          if [ -z "$DATE" ]; then
+            DATE="$(TZ=Asia/Shanghai date +'%Y.%m.%d-%H%M')"
+            echo "::warning::WRT_DATE 为空，回退使用 $DATE（请检查状态文件注入）"
+          fi
+          TAG="ax9000-nss-${DATE}"
+          if [[ ! "$TAG" =~ ^ax9000-nss-[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]{4}$ ]]; then
+            echo "::error::发版标签格式非法：'$TAG'"
+            exit 1
+          fi
+          if ! git check-ref-format "refs/tags/$TAG"; then
+            echo "::error::非法 git ref：'$TAG'"
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            echo "date=$DATE"
+            echo "hash=${WRT_HASH:-unknown}"
+            echo "kver=${WRT_KVER:-unknown}"
+            echo "luci=${WRT_LUCI_LIST:-（未获取）}"
+          } >> "$GITHUB_OUTPUT"
+          echo "发版标签：$TAG"
 
       - name: Upload Build Artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AX9000-Full-NSS-${{ env.WRT_DATE }}
+          name: AX9000-Full-NSS-${{ steps.meta.outputs.date }}
           path: ./upload/
           retention-days: 14
 
@@ -201,14 +235,18 @@ jobs:
         if: ${{ !inputs.TEST_CONFIG_ONLY && steps.compile.outcome == 'success' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ax9000-nss-${{ env.WRT_DATE }}
-          name: Xiaomi AX9000 Full-NSS ImmortalWrt (${{ env.WRT_DATE }})
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Xiaomi AX9000 Full-NSS ImmortalWrt (${{ steps.meta.outputs.date }})
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
           files: ./upload/*
           body: |
             ### 小米 AX9000 满血双核 NSS 固件（适配不死 U-Boot 232MB 大分区）
 
-            - **源码基线**：`VIKINGYFY/immortalwrt` (`main` @ `${{ env.WRT_HASH }}`)
-            - **Linux 内核**：`${{ env.WRT_KVER }}`
+            - **源码基线**：`VIKINGYFY/immortalwrt` (`main` @ `${{ steps.meta.outputs.hash }}`)
+            - **Linux 内核**：`${{ steps.meta.outputs.kver }}`
             - **硬件加速**：Qualcomm Dual-Core NSS 12.5/13.1 全开（ECM 路由/NAT + `ath11k` Wi-Fi 无线卸载 + PPPoE/VLAN/网桥 + EIP-197 加密 + NSS SQM 硬件流控）
             - **默认后台地址**：`http://${{ env.WRT_IP }}`（子网掩码 `${{ env.WRT_NETMASK }}`，主机名 `${{ env.WRT_NAME }}`，默认无密码）
 
@@ -219,4 +257,4 @@ jobs:
                下载 `*-xiaomi_ax9000-stock-squashfs-sysupgrade.bin`
 
             #### 已集成 LuCI 插件
-            `${{ env.WRT_LUCI_LIST }}`
+            `${{ steps.meta.outputs.luci }}`
